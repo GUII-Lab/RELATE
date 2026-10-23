@@ -1,0 +1,85 @@
+name: Migration checks (no deployment)
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pages-build:
+    name: Build ${{ matrix.source }} without deploying
+    if: github.head_ref == 'migration/evaluation-framework-staged'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [".", "docs"]
+    steps:
+      - name: Check out the proposed merge
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify original release history and file blobs
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          source = 'b9621ac509d579feb61ba1e94a58df4b443a2b22'
+          subprocess.run(['git', 'merge-base', '--is-ancestor', source, 'HEAD'], check=True)
+          def tree(ref):
+              result = {}
+              for record in subprocess.check_output(['git', 'ls-tree', '-rz', ref]).split(b'\0'):
+                  if record:
+                      meta, path = record.split(b'\t', 1)
+                      result[path] = meta
+              return result
+          actual = tree('HEAD')
+          expected = tree(source)
+          for path, meta in expected.items():
+              assert actual.get(path) == meta, f'Source release changed: {path!r}'
+          print(f'Original source commit and all {len(expected)} source file blobs preserved.')
+          PY
+
+      - name: Build with the GitHub Pages Jekyll action
+        uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697 # v1
+        with:
+          source: ${{ matrix.source }}
+          destination: _site_validation
+
+      - name: Verify site assets and exclude evaluation files
+        env:
+          SITE_SOURCE: ${{ matrix.source }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+          output = Path('_site_validation')
+          assert (output / 'index.html').is_file(), 'Missing website entry point'
+          release_paths = subprocess.check_output(
+              ['git', 'ls-tree', '--name-only', 'b9621ac509d579feb61ba1e94a58df4b443a2b22'],
+              text=True).splitlines()
+          for name in release_paths + ['docs', 'MIGRATION.md', 'MIGRATION.html', 'outputs']:
+              assert not (output / name).exists(), f'Non-site path in public artifact: {name}'
+          original = '3241253b9478f0c6f759e1a22af6d9306441146b'
+          names = subprocess.check_output(['git', 'ls-tree', '-rz', '--name-only', original]).decode().split('\0')
+          checked = 0
+          for name in filter(None, names):
+              if name == 'README.md' or Path(name).name == '.DS_Store':
+                  continue
+              expected = subprocess.check_output(['git', 'show', f'{original}:{name}'])
+              actual = (output / name).read_bytes()
+              assert hashlib.sha256(actual).digest() == hashlib.sha256(expected).digest(), name
+              checked += 1
+          print(f'{os.environ["SITE_SOURCE"]}: {checked} original site files preserved; no evaluation paths in build output.')
+          PY
+
+      # Deliberately no upload-pages-artifact, deploy-pages, environment, or
+      # pages/id-token write permission. These builds cannot publish the site.

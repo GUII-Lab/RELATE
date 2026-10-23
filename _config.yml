@@ -1,0 +1,27 @@
+# Transitional GitHub Pages configuration while Pages serves main / (root).
+# Keep the public artifact limited to the existing website. The evaluation
+# release and the future docs/ site must not be copied into that artifact.
+# Do not add .nojekyll or replace the Jekyll build with an upload of the repo.
+exclude:
+  - docs
+  - README.md
+  - LICENSE
+  - MIGRATION.md
+  - run.py
+  - requirements.txt
+  # Jekyll 3 also matches path prefixes: the slash keeps relate-paper.pdf.
+  - relate/
+  - configs
+  - scripts
+  - analysis
+  - annotation
+  - data
+  - deepseek_judge
+  - openai_judge
+  - outputs
+  - venv
+  - gemfiles
+  - Gemfile
+  - Gemfile.lock
+  - node_modules
+  - vendor

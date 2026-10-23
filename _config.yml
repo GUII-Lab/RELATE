@@ -9,7 +9,8 @@ exclude:
   - MIGRATION.md
   - run.py
   - requirements.txt
-  - relate
+  # Jekyll 3 also matches path prefixes: the slash keeps relate-paper.pdf.
+  - relate/
   - configs
   - scripts
   - analysis

@@ -62,17 +62,21 @@ jobs:
           from pathlib import Path
           import subprocess
           output = Path('_site_validation')
+          site_source = os.environ['SITE_SOURCE']
           assert (output / 'index.html').is_file(), 'Missing website entry point'
           release_paths = subprocess.check_output(
               ['git', 'ls-tree', '--name-only', 'b9621ac509d579feb61ba1e94a58df4b443a2b22'],
               text=True).splitlines()
           for name in release_paths + ['docs', 'MIGRATION.md', 'MIGRATION.html', 'outputs']:
+              if name == 'README.md' and site_source == 'docs':
+                  # This is the preserved website README, checked below.
+                  continue
               assert not (output / name).exists(), f'Non-site path in public artifact: {name}'
           original = '3241253b9478f0c6f759e1a22af6d9306441146b'
           names = subprocess.check_output(['git', 'ls-tree', '-rz', '--name-only', original]).decode().split('\0')
           checked = 0
           for name in filter(None, names):
-              if name == 'README.md' or Path(name).name == '.DS_Store':
+              if (name == 'README.md' and site_source == '.') or Path(name).name == '.DS_Store':
                   continue
               expected = subprocess.check_output(['git', 'show', f'{original}:{name}'])
               actual = (output / name).read_bytes()
